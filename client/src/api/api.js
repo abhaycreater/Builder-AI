@@ -264,14 +264,16 @@ api.defaults.adapter = async (config) => {
         localStorage.setItem("mock_projects", JSON.stringify(projects));
     };
 
-    const getUser = () => {
-        try {
-            const saved = localStorage.getItem("mock_user");
-            return saved ? JSON.parse(saved) : dummyUser;
-        } catch {
-            return dummyUser;
-        }
-    };
+    
+const getUser = () => {
+    try {
+        const saved = localStorage.getItem("mock_user");
+        return saved ? JSON.parse(saved) : null;
+    } catch {
+        return null;
+    }
+};
+
 
     const saveUser = (user) => {
         if (user) {
@@ -284,27 +286,47 @@ api.defaults.adapter = async (config) => {
     let responseData = null;
     let status = 200;
 
+  
     // 1. Auth routes
-    if (url === "/api/auth/me") {
+    if (url === "/api/auth/me" && method === "get") {
         const user = getUser();
+
         if (user) {
             responseData = { user };
         } else {
             status = 401;
-            responseData = { error: "Unauthorized" };
+            responseData = { message: "Unauthorized. Please login." };
         }
-    } else if (url === "/api/auth/login") {
-        const loggedInUser = { _id: "user-1", name: body.email?.split("@")[0] || "User", email: body.email };
+    }
+
+    else if (url === "/api/auth/login" && method === "post") {
+        const loggedInUser = {
+            _id: "user-1",
+            name: body.email?.split("@")[0] || "User",
+            email: body.email,
+        };
+
         saveUser(loggedInUser);
         responseData = { user: loggedInUser };
-    } else if (url === "/api/auth/register") {
-        const newUser = { _id: `user-${Date.now()}`, name: body.name || "User", email: body.email };
+    }
+
+    else if (url === "/api/auth/register" && method === "post") {
+        const newUser = {
+            _id: `user-${Date.now()}`,
+            name: body.name || "User",
+            email: body.email,
+        };
+
         saveUser(newUser);
         responseData = { user: newUser };
-    } else if (url === "/api/auth/logout") {
-        saveUser(null);
-        responseData = { message: "Logged out" };
+        status = 201;
     }
+
+    else if (url === "/api/auth/logout" && method === "post") {
+        saveUser(null);
+        responseData = { message: "Logged out successfully" };
+    }
+
 
     // 2. Project routes
     else if (url === "/api/projects" && method === "get") {
