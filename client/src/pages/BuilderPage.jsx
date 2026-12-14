@@ -6,152 +6,270 @@ import toast from "react-hot-toast";
 import { useAppContext } from "../context/AppContext";
 import Loading from "../components/Loading";
 import BuilderHeader from "../components/BuilderHeader";
-import { FolderTreeIcon, MessageSquareIcon } from "lucide-react";
+
+import {
+    FolderTreeIcon,
+    MessageSquareIcon
+} from "lucide-react";
+
+import ChatPanel from "../components/ChatPanel";
+import FileExplorer from "../components/FileExplorer";
+import PreviewPanel from "../components/PreviewPanel";
+import AgentProgressDashboard from "../components/AgentProgressDashboard";
+import PublishModel from "../components/PublishModel";
+import api from "../api/api";
+import { exportProjectZip } from "../utils/exportProject";
+
 
 const BuilderPage = () => {
-  const { id } = useParams();
-  const navigate = useNavigate();
 
-  const [leftTab, setLeftTab] = useState("chat");
-  const [publishing, setPublishing] = useState(false);
-  const [publishUrl, setPublishUrl] = useState(null);
+    const { id } = useParams();
+    const navigate = useNavigate();
 
-  const {
-    activeProject,
-    loadingActiveProject,
-    activeFile,
-    showCode,
-    setActiveFile,
-    setShowCode,
-    loadProject,
-    logout,
-  } = useAppContext();
+    // Sidebar state
+    const [leftTab, setLeftTab] = useState("chat");
 
-  // Load project
-  useEffect(() => {
-    if (!id) return;
+    // Publishing state
+    const [publishing, setPublishing] = useState(false);
+    const [publishUrl, setPublishUrl] = useState(null);
 
-    loadProject(id);
-  }, [id, loadProject]);
+    // App context
+    const {
+        activeProject,
+        loadingActiveProject,
+        activeFile,
+        showCode,
+        setActiveFile,
+        setShowCode,
+        loadProject,
+        logout,
+        chatLoading,
+        handleChat
+    } = useAppContext();
 
-  // Poll project while generating
-  useEffect(() => {
-    if (!id || !activeProject) return;
 
-    if (
-      activeProject.status !== "pending" &&
-      activeProject.status !== "generating"
-    ) {
-      return;
-    }
+    // Load project
+    useEffect(() => {
 
-    const interval = setInterval(() => {
-      loadProject(id, true);
-    }, 1500);
+        if (!id) return;
 
-    return () => clearInterval(interval);
-  }, [id, activeProject?.status, loadProject]);
+        loadProject(id);
 
-  // Open preview
-  const handleOpenPreview = useCallback(() => {
+    }, [id, loadProject]);
 
+
+    // Poll project while generating
+    useEffect(() => {
+
+        if (!id || !activeProject) return;
+
+        if (
+            activeProject.status !== "pending" &&
+            activeProject.status !== "generating"
+        ) {
+            return;
+        }
+
+        const interval = setInterval(() => {
+            loadProject(id, true);
+        }, 1500);
+
+        return () => clearInterval(interval);
+
+    }, [id, activeProject?.status, loadProject]);
+
+
+    // Open preview
     
-    if (publishUrl) {
-      window.open(publishUrl, "_blank", "noopener,noreferrer");
-      return;
+const handleOpenPreview = useCallback(() => {
+    if (!activeProject?._id) {
+        toast.error("Project not found.");
+        return;
     }
 
-    toast("Preview is not available yet.");
-  }, [publishUrl]);
+    // Open the preview page in a new browser tab
+    const previewUrl = `${window.location.origin}/preview/${activeProject._id}`;
 
-  // Download project
-  const handleDownload = useCallback(() => {
-    if (!activeProject?.files) {
-      toast.error("No project files available to export.");
-      return;
+    window.open(
+        previewUrl,
+        "_blank",
+        "noopener,noreferrer"
+    );
+
+}, [activeProject]);
+
+
+
+    // Download project
+    const handleDownload = useCallback(() => {
+
+        if (!activeProject) return;
+        exportProjectZip(activeProject)
+
+    }, [activeProject]);
+
+
+    // Publish project
+    const handlePublish = useCallback(async () => {
+
+        if (!activeProject?._id) return;
+
+        try {
+
+            setPublishing(true);
+
+            // Connect this to your publish API
+            await api.post(`/api/projects/${id}/publish`);
+            const url = `${window.location.origin}/publish/${id}`;
+            setPublishUrl(url)
+            toast.success("Website published successfully.");
+
+        } catch (error) {
+
+            console.error("Publish error:", error);
+
+            toast.error("Unable to publish project.");
+
+        } finally {
+
+            setPublishing(false);
+
+        }
+
+    }, [activeProject]);
+
+
+    // Loading state
+    if (loadingActiveProject || !activeProject) {
+        return <Loading />;
     }
 
-    toast("Export functionality will be implemented next.");
-  }, [activeProject]);
 
-  // Publish project
-  const handlePublish = useCallback(async () => {
-    if (!activeProject?._id) return;
-
-    try {
-      setPublishing(true);
-
-      // We'll connect this to your mock API.
-      toast("Publish functionality will be implemented next.");
-
-    } catch (error) {
-      console.error("Publish error:", error);
-      toast.error("Unable to publish project.");
-    } finally {
-      setPublishing(false);
-    }
-  }, [activeProject]);
-
-  // Loading
-  if (loadingActiveProject || !activeProject) {
-    return <Loading />;
-  }
-
-  return (
-    <div className="h-screen flex flex-col bg-white overflow-hidden text-zinc-900 relative">
-
-      <BuilderHeader
-        projectName={activeProject.name}
-        version={activeProject.version}
-        showCode={showCode}
-        publishing={publishing}
-        onToggleShowCode={() => setShowCode(!showCode)}
-        onOpenPreview={handleOpenPreview}
-        onDownload={handleDownload}
-        onBack={() => navigate("/")}
-        onLogout={logout}
-        onPublish={handlePublish}
-      />
-
-      {/* Builder content will go here */}
-
-      <div className="flex-1 flex overflow-hidden">
-        {/* left sidebar */}
-        <div className="w-[320px] shrink-0 flex flex-col border-r border-zinc-200 bg-white">
-          {/* sidebar tab */}
-          <div className="flex border-b border-zinc-100">
-            <button onClick={()=> setLeftTab("chat")}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium cursor-pointer ${leftTab === "chat" ? "text-zinc-900 border-b-2 boredr-zinc-900" : "text-zinc-400 hover:text-zinc-700"}`}
-              >
-                <MessageSquareIcon size={13}/> Chat
-              </button>
-
-              <button onClick={()=> setLeftTab("files")}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium cursor-pointer ${leftTab === "files" ? "text-zinc-900 border-b-2 boredr-zinc-900" : "text-zinc-400 hover:text-zinc-700"}`}
-              >
-                <FolderTreeIcon size={13}/> Chat
-              </button>
-          </div>
+    // Ensure chat receives an array
+    const projectMessages = Array.isArray(activeProject.messages)
+        ? activeProject.messages
+        : Array.isArray(activeProject.message)
+            ? activeProject.message
+            : [];
 
 
-          {/* sidebar content */}
-          <div className="flex-1 overflow-hidden">
-            {
-              leftTab === 'chat' ? (
-                <div></div>
-              ):(
-                <div></div>
-              )
-            }
-          </div>
+    return (
 
-          
+        <div className="h-screen flex flex-col bg-white overflow-hidden text-zinc-900 relative">
+
+            {/* Builder Header */}
+            <BuilderHeader
+                projectName={activeProject.name}
+                version={activeProject.version}
+                showCode={showCode}
+                publishing={publishing}
+                onToggleShowCode={() => setShowCode(prev => !prev)}
+                onOpenPreview={handleOpenPreview}
+                onDownload={handleDownload}
+                onBack={() => navigate("/")}
+                onLogout={logout}
+                onPublish={handlePublish}
+            />
+
+
+            {/* Builder Content */}
+            <div className="flex-1 flex overflow-hidden">
+
+                {/* Left Sidebar */}
+                <aside className="w-[320px] shrink-0 flex flex-col border-r border-zinc-200 bg-white">
+
+                    {/* Sidebar Tabs */}
+                    <div className="flex border-b border-zinc-100">
+
+                        {/* Chat Tab */}
+                        <button
+                            onClick={() => setLeftTab("chat")}
+                            className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium cursor-pointer transition-colors ${
+                                leftTab === "chat"
+                                    ? "text-zinc-900 border-b-2 border-zinc-900"
+                                    : "text-zinc-400 hover:text-zinc-700"
+                            }`}
+                        >
+                            <MessageSquareIcon size={13} />
+                            Chat
+                        </button>
+
+
+                        {/* Files Tab */}
+                        <button
+                            onClick={() => setLeftTab("files")}
+                            className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium cursor-pointer transition-colors ${
+                                leftTab === "files"
+                                    ? "text-zinc-900 border-b-2 border-zinc-900"
+                                    : "text-zinc-400 hover:text-zinc-700"
+                            }`}
+                        >
+                            <FolderTreeIcon size={13} />
+                            Files
+                        </button>
+
+                    </div>
+
+
+                    {/* Sidebar Content */}
+                    <div className="flex-1 overflow-hidden">
+
+                        {leftTab === "chat" ? (
+
+                            <ChatPanel
+                                messages={projectMessages}
+                                onSend={handleChat}
+                                loading={chatLoading}
+                            />
+
+                        ) : (
+
+                            <FileExplorer
+                                files={activeProject.files || {}}
+                                activeFile={activeFile}
+                                onFileSelect={(path) => {
+
+                                    setActiveFile(path);
+
+                                    setShowCode(true);
+
+                                }}
+                            />
+
+                        )}
+
+                    </div>
+
+                </aside>
+
+
+                {/* Preview / Code Area */}
+                <main className="flex-1 min-w-0 overflow-hidden">
+
+                    {activeProject.status === "pending" ||
+                    activeProject.status === "generating" ? (
+
+                        <AgentProgressDashboard project={activeProject} />
+
+                    ) : (
+
+                        <PreviewPanel
+                            project={activeProject}
+                            activeFile={activeFile}
+                            showCode={showCode}
+                        />
+
+                    )}
+
+                </main>
+
+            </div>
+
+            {publishUrl && <PublishModel publishUrl={publishUrl} onClose={()=> setPublishUrl(null)}/>}
+
         </div>
-        {/* preview / code area */}
-      </div>
 
-    </div>
-  );
+    );
 };
 
 export default BuilderPage;
