@@ -295,7 +295,7 @@ export function AppContextProvider({ children }) {
         register,
         logout,
 
-        // Projects
+        // Projects 
         projects,
         loadingProjects,
         activeProject,
