@@ -7,7 +7,7 @@ import authRouter from './routes/auth.route.js';
 
 const app = express();
 
-connectToDatabase();
+await connectToDatabase();
 // all middlewares
 app.use(express.json())
 app.use(cors({origin: process.env.ORIGINS.split(",") , credentials:true}));
