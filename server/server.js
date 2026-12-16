@@ -4,10 +4,11 @@ import cors from 'cors'
 import cookieParser from 'cookie-parser';
 import { connectToDatabase } from './config/db.js';
 import authRouter from './routes/auth.route.js';
+import projectRouter from './routes/project.route.js';
 
 const app = express();
 
-connectToDatabase();
+await connectToDatabase();
 // all middlewares
 app.use(express.json())
 app.use(cors({origin: process.env.ORIGINS.split(",") , credentials:true}));
@@ -18,6 +19,7 @@ app.get("/" , (req ,res)=>{
     res.send("")
 })
 app.use('/api/auth' , authRouter)
+app.use('/api/projects' , projectRouter)
 
 
 // centrilized errorhandler
