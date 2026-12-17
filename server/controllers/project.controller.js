@@ -27,7 +27,7 @@ export async function createProject(req , res){
         files:{},
         messages:[
             {role:"user" , content: prompt},
-            {role: "assistant" , contetnt: "Planning project structure..."}
+            {role: "assistant" , content: "Planning project structure..."}
         ],
         version:0,
         owner: req.user.userId,
@@ -58,91 +58,6 @@ export async function createProject(req , res){
     })
 }
 
-
-
-
-// background workeer to progressive generate file and update in real-time
-//  async function runBackgroundGeneration(projectId , prompt){
-//     try {
-//         console.log(`[Background AI] Starting generation for project ${projectId}`);
-//         const result = await generateProject(prompt , {
-//             onPlan: async (plan)=>{
-//                 console.log(`[Background AI] Plan created for project ${projectId}. Planned ${plan.files.length} files.`);
-//                 const fileList = plan.file.map((f)=> `- \`${f.path}\`:${f.description} `);
-
-//                 await Project.findByIdAndUpdate(ProjectId , {
-//                     name: plan.projectName || "Generated Project",
-//                     status: "generating",
-//                     filesPlanned : plan.files,
-//                     $push:{
-//                         messages:{
-//                             role: "assistant",
-//                             content: `Planned website structure:\n${fileList}`,
-//                             timestamp: new Data(),
-//                         }
-//                     }
-//                 })
-//             },
-//             onFileStart : async (path)=>{
-//                 console.log(`[Background AI] Starting file ${path} for project ${projectId}`);
-//                 await Project.findByIdAndUpdate(projectId , {
-//                     currentFile: path,
-//                 })
-//             },
-
-//             onFileComplete: async (path , code)=>{
-//                 console.log(`[Background AI] Finished file ${path} for project ${projectId}`)
-
-//                 const project = await Project.findById(projectId);
-
-//                 if(project){
-//                     project.file = project.files || {};
-//                     project.files[path] = {content: code , hash: hashContent(code)};
-//                     project.filesGenerated = [...(project.filesGenerated || [])];
-//                     project.messages.push({
-//                         role: "assistant",
-//                         content : `Created file "${path}"`,
-//                         timestamp: new Date(),
-//                     });
-//                     project.currentFile = null;
-//                     project.markModified("files");
-//                     await project.save();
-//                 }
-//             }
-//         })
-
-//         console.log(`[Background AI] Successfully generated project ${projectId}`);
-
-//         const project = await Project.findById(projectId);
-//         if(project){
-//             project.status = 'completed';
-//             project.version = 1;
-//             if(result.description){
-//                 project.name = result.description;
-//             }
-//             project.messages.push({
-//                 role: "assistant",
-//                 content:`Wedsite generation complete! You can View and edit the files.`,
-//                 timestamp: new Date()
-//             })
-
-//             await project.save();
-//         }
-//     } catch (err) {
-//         console.error(`[Background AI] Fatal generation error for project ${projectId} :` , err)
-//         await Project.findByIdAndUpdate(projectId , {
-//             status: "failed",
-//             error: err.message,
-//             $push:{
-//                 message:{
-//                     role: "assistant",
-//                     content: `Generation Failed: ${err.message}`,
-//                     timestamp : new Date(),
-//                 }
-//             }
-//         })
-//     }
-// }
 
 async function runBackgroundGeneration(projectId, prompt) {
     try {
@@ -305,7 +220,7 @@ export async function getProject(req , res){
         _id: project._id,
         name: project.name,
         description: project.description,
-        files:{filesObj},
+        files:filesObj,
         messages: project.messages,
         version: project.version,
         status: project.status,
@@ -369,17 +284,15 @@ export async function updateProjectFile(req , res){
     await project.save();
 
     const filesObj = {};
-    for (const [path , entry] of Object.entries(project.files)){
-        if(typeof content === "string"){
-            filesObj[path] = entry.content;
-        }
+    for (const [path, entry] of Object.entries(project.files)) {
+        filesObj[path] = entry.content;
     }
 
     res.json({
         _id: project._id,
         name: project.name,
         description: project.description,
-        files:{filesObj},
+        files:filesObj,
         messages: project.messages,
         version: project.version,
         createdAt : project.createdAt,
@@ -420,7 +333,9 @@ export async function getPublicProject(req , res){
     }
 
     if(!project.published){
-        res.status(403).json({error: "Project is not published yet"})
+        return res.status(403).json({
+            error: "Project is not published yet"
+        })
     }
 
     const filesObj = {};
@@ -432,7 +347,7 @@ export async function getPublicProject(req , res){
         _id: project._id,
         name: project.name,
         description: project.description,
-        files:{filesObj},
+        files:filesObj,
         version: project.version,
     })
 }

@@ -20,6 +20,7 @@ import { useAppContext } from "../context/AppContext";
 import SandpackErrorMonitor from "./SandpackErrorMonitor";
 
 
+// Normalize files into simple string values
 const normalizeFiles = (files = {}) => {
     const normalized = {};
 
@@ -33,9 +34,9 @@ const normalizeFiles = (files = {}) => {
     return normalized;
 };
 
-
+ 
+// Compare two file objects
 const areFilesEqual = (first = {}, second = {}) => {
-
     const firstPaths = Object.keys(first);
     const secondPaths = Object.keys(second);
 
@@ -49,6 +50,7 @@ const areFilesEqual = (first = {}, second = {}) => {
 };
 
 
+// Watch Sandpack file changes
 function SandpackFileWatch({ onLiveFilesChange }) {
 
     const { sandpack } = useSandpack();
@@ -56,20 +58,23 @@ function SandpackFileWatch({ onLiveFilesChange }) {
     const { activeProject, updateProjectFiles } = useAppContext();
 
     const projectRef = useRef(activeProject);
-    const updateRef = useRef(updateProjectFiles);
+    const updateRef = useRef(null);
     const callbackRef = useRef(onLiveFilesChange);
 
     const timeoutRef = useRef(null);
+    const initialSyncRef = useRef(true);
 
-    // Keep latest references
+    // Keep latest project reference
     useEffect(() => {
         projectRef.current = activeProject;
     }, [activeProject]);
 
+    // Keep latest update function
     useEffect(() => {
         updateRef.current = updateProjectFiles;
     }, [updateProjectFiles]);
 
+    // Keep latest callback
     useEffect(() => {
         callbackRef.current = onLiveFilesChange;
     }, [onLiveFilesChange]);
@@ -86,7 +91,9 @@ function SandpackFileWatch({ onLiveFilesChange }) {
         if (!project) return;
 
         // Update local preview files
-        callbackRef.current(updatedFiles);
+        if (typeof callbackRef.current === "function") {
+            callbackRef.current(updatedFiles);
+        }
 
         // Compare with original project files
         const originalFiles = normalizeFiles(project.files);
@@ -104,30 +111,60 @@ function SandpackFileWatch({ onLiveFilesChange }) {
 
         if (!hasChanges) return;
 
-        // Save after user stops typing
+        // Debounce synchronization
         timeoutRef.current = setTimeout(async () => {
 
             try {
+
+                if (typeof updateRef.current !== "function") {
+                    console.error(
+                        "updateProjectFiles is not a function:",
+                        updateRef.current
+                    );
+                    return;
+                }
+
                 await updateRef.current(updatedFiles);
+
+                console.log("Files synchronized successfully.");
+
             } catch (error) {
-                console.error("File synchronization failed:", error);
+
+                console.error(
+                    "File synchronization failed:",
+                    error.response?.data || error.message
+                );
+
             }
 
         }, 700);
 
+
         return () => {
             if (timeoutRef.current) {
                 clearTimeout(timeoutRef.current);
+                timeoutRef.current = null;
             }
         };
 
     }, [sandpack.files]);
 
 
+    // Cleanup on unmount
+    useEffect(() => {
+        return () => {
+            if (timeoutRef.current) {
+                clearTimeout(timeoutRef.current);
+            }
+        };
+    }, []);
+
+
     return null;
 }
 
 
+// Main Preview Panel
 const PreviewPanel = ({ project, activeFile, showCode }) => {
 
     const [showErrorOverlay, setShowErrorOverlay] = useState(true);
@@ -156,7 +193,7 @@ const PreviewPanel = ({ project, activeFile, showCode }) => {
     }, [currentKey, prevProjectKey, project.files]);
 
 
-    // Update local files only when content changes
+    // Handle live file changes
     const handleLiveFileChanges = useCallback((newFiles) => {
 
         setLiveFiles((previousFiles) => {
@@ -182,6 +219,7 @@ const PreviewPanel = ({ project, activeFile, showCode }) => {
                 code: content,
                 active: path === activeFile
             };
+
         }
 
         return spFiles;
@@ -189,7 +227,7 @@ const PreviewPanel = ({ project, activeFile, showCode }) => {
     }, [liveFiles, activeFile]);
 
 
-    // Detect project dependencies
+    // Detect dependencies
     const dependencies = useMemo(() => {
 
         return detectDependencies(liveFiles);
@@ -208,6 +246,7 @@ const PreviewPanel = ({ project, activeFile, showCode }) => {
                 customSetup={dependencies}
 
                 options={{
+
                     externalResources: [
                         "https://cdn.tailwindcss.com",
                         "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
@@ -220,9 +259,11 @@ const PreviewPanel = ({ project, activeFile, showCode }) => {
                     },
 
                     logLevel: "error"
+
                 }}
 
                 theme={{
+
                     colors: {
                         surface1: "#ffffff",
                         surface2: "#f4f4f5",
@@ -242,7 +283,9 @@ const PreviewPanel = ({ project, activeFile, showCode }) => {
                         size: "13px",
                         lineHeight: "1.6"
                     }
+
                 }}
+
             >
 
                 {/* Watch Sandpack File Changes */}
