@@ -10,11 +10,11 @@ import React, {
 import { useNavigate } from "react-router-dom";
 import api from "../api/api.js";
 import toast from "react-hot-toast";
-import debounce from 'lodash.debounce'
 
 const AppContext = createContext(undefined);
 
 export function AppContextProvider({ children }) {
+
   // Authentication states
   const [user, setUser] = useState(null);
   const [loadingUser, setLoadingUser] = useState(true);
@@ -33,13 +33,22 @@ export function AppContextProvider({ children }) {
 
   const navigate = useNavigate();
 
+
+  // ==========================================
+  // AUTHENTICATION
+  // ==========================================
+
   // Check authentication session
   const checkSession = useCallback(async () => {
     try {
-      const { data } = await api.get("/api/auth/me");
+      const { data } = await api.get("/auth/me");
       setUser(data.user);
     } catch (error) {
-      console.log("Session check failed:", error);
+      console.log(
+        "Session check failed:",
+        error.response?.data || error.message
+      );
+
       setUser(null);
     } finally {
       setLoadingUser(false);
@@ -48,59 +57,66 @@ export function AppContextProvider({ children }) {
 
   useEffect(() => {
     checkSession();
-  }, []);
+  }, [checkSession]);
+
 
   // Login
   const login = async (email, password) => {
     try {
-      const { data } = await api.post("/api/auth/login", {
+      const { data } = await api.post("/auth/login", {
         email,
         password,
       });
 
       setUser(data.user);
+
       toast.success("Welcome back!");
       navigate("/");
+
     } catch (error) {
       console.error("Login failed:", error);
 
-      const errMsg =
-        error?.response?.data?.error ||
-        "Invalid email or password";
+      toast.error(
+        error.response?.data?.error ||
+        "Invalid email or password"
+      );
 
-      toast.error(errMsg);
       throw error;
     }
   };
 
+
   // Register
   const register = async (name, email, password) => {
     try {
-      const { data } = await api.post("/api/auth/signup", {
+      const { data } = await api.post("/auth/register", {
         name,
         email,
         password,
       });
 
       setUser(data.user);
+
       toast.success("Account created successfully!");
       navigate("/");
+
     } catch (error) {
       console.error("Registration failed:", error);
 
-      const errMsg =
-        error?.response?.data?.error ||
-        "Registration failed";
+      toast.error(
+        error.response?.data?.error ||
+        "Registration failed"
+      );
 
-      toast.error(errMsg);
       throw error;
     }
   };
 
+
   // Logout
   const logout = async () => {
     try {
-      await api.post("/api/auth/logout");
+      await api.post("/auth/logout");
 
       setUser(null);
       setProjects([]);
@@ -109,30 +125,33 @@ export function AppContextProvider({ children }) {
 
       toast.success("Logged out successfully");
       navigate("/login");
+
     } catch (error) {
       console.error("Logout failed:", error);
       toast.error("Logout failed");
     }
   };
 
+
+  // ==========================================
+  // PROJECT MANAGEMENT
+  // ==========================================
+
   // Load all projects
   const loadProjects = useCallback(async () => {
-  if (!user) {
-    setProjects([]);
-    setLoadingProjects(false);
-    return;
-  }
 
-  try {
-    setLoadingProjects(true);
+    if (!user) {
+      setProjects([]);
+      setLoadingProjects(false);
+      return;
+    }
 
-    const { data } = await api.get("/api/projects");
+    try {
+      setLoadingProjects(true);
 
-    console.log("Projects response:", data);
+      const { data } = await api.get("/projects");
 
-    // Support different backend response formats
-    const projectList =
-      Array.isArray(data)
+      const projectList = Array.isArray(data)
         ? data
         : Array.isArray(data.projects)
         ? data.projects
@@ -140,30 +159,36 @@ export function AppContextProvider({ children }) {
         ? data.data
         : [];
 
-    setProjects(projectList);
-  } catch (error) {
-    console.error(
-      "Load projects error:",
-      error.response?.data || error.message
-    );
+      setProjects(projectList);
 
-    setProjects([]);
-    toast.error("Failed to load project list");
-  } finally {
-    setLoadingProjects(false);
-  }
-}, [user]);
+    } catch (error) {
+      console.error(
+        "Load projects error:",
+        error.response?.data || error.message
+      );
+
+      setProjects([]);
+      toast.error("Failed to load project list");
+
+    } finally {
+      setLoadingProjects(false);
+    }
+
+  }, [user]);
+
 
   // Automatically load projects after authentication
   useEffect(() => {
-  if (!loadingUser) {
-    loadProjects();
-  }
-}, [loadingUser, loadProjects]);
+    if (!loadingUser) {
+      loadProjects();
+    }
+  }, [loadingUser, loadProjects]);
+
 
   // Load individual project
   const loadProject = useCallback(
     async (id, silent = false) => {
+
       if (!user) return;
 
       if (!silent) {
@@ -171,11 +196,10 @@ export function AppContextProvider({ children }) {
       }
 
       try {
-        const { data } = await api.get(`/api/projects/${id}`);
+        const { data } = await api.get(`/projects/${id}`);
 
         setActiveProject(data);
 
-        // Default file selection
         const files = Object.keys(data.files || {});
 
         if (files.length > 0) {
@@ -186,24 +210,32 @@ export function AppContextProvider({ children }) {
             return files[0];
           });
         }
+
       } catch (error) {
-        console.error("Failed to load project:", error);
+        console.error(
+          "Failed to load project:",
+          error.response?.data || error.message
+        );
 
         if (!silent) {
           toast.error("Failed to load project details");
           navigate("/");
         }
+
       } finally {
         if (!silent) {
           setLoadingActiveProject(false);
         }
       }
+
     },
     [user, navigate]
   );
 
-  // Automatically poll active project
+
+  // Poll active project while AI is generating
   useEffect(() => {
+
     if (!user || !activeProject?._id) {
       setChatLoading(false);
       return;
@@ -227,6 +259,7 @@ export function AppContextProvider({ children }) {
     }, 2000);
 
     return () => clearInterval(interval);
+
   }, [
     activeProject?._id,
     activeProject?.status,
@@ -234,101 +267,190 @@ export function AppContextProvider({ children }) {
     loadProject,
   ]);
 
+
   // Generate new project
   const handleGenerate = useCallback(
     async (prompt) => {
+
       if (!user || !prompt.trim()) return;
 
       setGeneratingProject(true);
 
       try {
-        const { data } = await api.post("/api/projects", {
+        const { data } = await api.post("/projects", {
           prompt,
         });
 
         toast.success("AI Agent is planning structure...");
 
         navigate(`/builder/${data._id}`);
+
       } catch (error) {
-        console.error("Failed to generate project:", error);
+        console.error(
+          "Failed to generate project:",
+          error.response?.data || error.message
+        );
 
         toast.error(
-          error?.response?.data?.error ||
+          error.response?.data?.error ||
           "Failed to generate project"
         );
+
       } finally {
         setGeneratingProject(false);
       }
+
     },
     [navigate, user]
   );
 
+
   // Delete project
   const handleDelete = useCallback(
     async (id) => {
+
       if (!user) return;
 
       try {
-        await api.delete(`/api/projects/${id}`);
+        await api.delete(`/projects/${id}`);
 
         setProjects((prev) =>
           prev.filter((project) => project._id !== id)
         );
 
+        if (activeProject?._id === id) {
+          setActiveProject(null);
+        }
+
         toast.success("Project deleted successfully");
+
       } catch (error) {
-        console.error("Failed to delete project:", error);
+        console.error(
+          "Failed to delete project:",
+          error.response?.data || error.message
+        );
+
         toast.error("Failed to delete project");
       }
+
     },
-    [user]
+    [user, activeProject?._id]
   );
 
+
+  // ==========================================
+  // AI CHAT / PROJECT REVISION
+  // ==========================================
+
   const handleChat = useCallback(
-    async (prompt)=>{
-      if(!activeProject || !user) return;
+    async (prompt) => {
+
+      if (!activeProject || !user) return;
+
       setChatLoading(true);
+
       try {
-        const {data} = await api.post(`/api/projects/${activeProject._id}/chat`, {prompt});
-        setActiveProject(data)
-        if(data.errors && data.errors.length > 0){
-          toast.error(`${data.errors.length} revision patch(es) failed`);
-        }else{
+        const { data } = await api.post(
+          `/projects/${activeProject._id}/chat`,
+          { prompt }
+        );
+
+        setActiveProject(data);
+
+        if (data.errors?.length > 0) {
+          toast.error(
+            `${data.errors.length} revision patch(es) failed`
+          );
+        } else {
           toast.success(`Updated to version ${data.version}`);
         }
-      } catch (error) {
-        console.error("revision request failed: ", err);
-        toast.error(err?.response?.data?.error || "Revision request failed");
-      }finally{
-        setChatLoading(false)
-      }
-    },[activeProject , user]
-  )
 
-  const debouncedSave = React.useMemo(
-    ()=>debounce(async (files , id)=> {
+      } catch (error) {
+        console.error(
+          "Revision request failed:",
+          error.response?.data || error.message
+        );
+
+        toast.error(
+          error.response?.data?.error ||
+          "Revision request failed"
+        );
+
+      } finally {
+        setChatLoading(false);
+      }
+
+    },
+    [activeProject, user]
+  );
+
+
+  // ==========================================
+  // UPDATE / SAVE PROJECT FILES
+  // ==========================================
+
+  const updateProjectFiles = useCallback(
+    async (files) => {
+
+      if (!activeProject?._id || !user) {
+        console.warn("Cannot save files: no active project or user.");
+        return;
+      }
+
       try {
-        await api.put(`/api/projects/${id}/files`,{files})
+
+        const { data } = await api.put(
+          `/projects/${activeProject._id}/files`,
+          { files }
+        );
+
+        // Update local project without replacing other project fields
+        setActiveProject((previousProject) => {
+
+          if (
+            !previousProject ||
+            previousProject._id !== activeProject._id
+          ) {
+            return previousProject;
+          }
+
+          return {
+            ...previousProject,
+            files,
+            updatedAt: data.updatedAt || previousProject.updatedAt,
+          };
+
+        });
+
+        console.log("Project files saved successfully.");
+
+        return data;
+
       } catch (error) {
-        console.error("Filede to auto-save files:",error);
+
+        console.error(
+          "File synchronization failed:",
+          error.response?.data || error.message
+        );
+
         toast.error("Failed to save code modifications");
+
+        throw error;
       }
-    },1000 ),[]
-  )
 
-  useEffect(()=>{
-    debouncedSave.flush()
-  },[debouncedSave])
+    },
+    [activeProject?._id, user]
+  );
 
-  const updateProjectFile = useCallback(
-    async (files)=>{
-      if(!activeProject || !user) return;
-      debouncedSave(files , activeProject._id)
-    },[activeProject , user ,debouncedSave]
-  )
+
+  // ==========================================
+  // CONTEXT PROVIDER
+  // ==========================================
+
   return (
     <AppContext.Provider
       value={{
+
         // Authentication
         user,
         setUser,
@@ -338,7 +460,7 @@ export function AppContextProvider({ children }) {
         register,
         logout,
 
-        // Projects 
+        // Projects
         projects,
         loadingProjects,
         activeProject,
@@ -348,7 +470,9 @@ export function AppContextProvider({ children }) {
         handleGenerate,
         handleDelete,
         handleChat,
-        updateProjectFile,
+
+        // File synchronization
+        updateProjectFiles,
 
         // Builder
         chatLoading,
@@ -357,7 +481,7 @@ export function AppContextProvider({ children }) {
         setActiveFile,
         showCode,
         setShowCode,
-        
+
       }}
     >
       {children}
@@ -365,7 +489,10 @@ export function AppContextProvider({ children }) {
   );
 }
 
+
+// Custom hook
 export function useAppContext() {
+
   const context = useContext(AppContext);
 
   if (context === undefined) {

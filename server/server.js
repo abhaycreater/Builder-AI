@@ -9,9 +9,21 @@ import projectRouter from './routes/project.route.js';
 const app = express();
 
 await connectToDatabase();
-// all middlewares
-app.use(express.json())
-app.use(cors({origin: process.env.ORIGINS.split(",") , credentials:true}));
+
+// Middlewares
+app.use(cors({
+    origin: process.env.ORIGINS.split(",").map(origin => origin.trim()),
+    credentials: true
+}));
+
+app.get("/api/test", (req, res) => {
+    res.json({
+        success: true,
+        message: "Backend API is working!"
+    });
+});
+
+app.use(express.json());
 app.use(cookieParser());
 
 // all routs
